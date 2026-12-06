@@ -334,6 +334,110 @@ What it shows:
   package a file belongs to from its path (F20), and `fused()` recognises
   `lazy()` by name (F21).
 
+### Stage 2: remeda's `pipe` compiled by typesugar
+
+**Result: with `pipe` compiled, all of remeda's runtime, property and type
+tests pass as at v2.60.0, the compiled calls behave like the runtime `pipe`
+in all 18 behaviour checks, and chains that can stop early run 7.7 to 12
+times faster, at 77-79% of a hand-written loop's speed** (F23). Coverage is
+the limit: 23 of the 568 `pipe` calls in remeda's runtime tests compile,
+because most use a remeda function other than the five step kinds typesugar
+compiles (F24).
+
+typesugar: PEP-068 on branch `pep-068-wave-1-package-identity` (typesugar
+PR #122), vendored at `86c8baeb`. It fixes F17, F20 and F21 and adds
+`defineLazyPipe`, which compiles a library's `pipe` with that library's
+semantics (F19) and leaves a call as written when it can't show the result is
+the same. Running remeda's tests through it found F22, fixed on the same
+branch.
+
+What changed in the fork:
+
+- `packages/remeda/macros.cjs`: remeda's macros entry. It declares remeda's
+  `pipe` and its `map`, `filter`, `take`, `find` and `first` steps with
+  `defineLazyPipe(... semantics: "remeda")`. `package.json` exports it as
+  `./macros` and names it in `typesugar.macros`; `macros.d.cts` and
+  `macros/package.json` keep `attw` passing (F25). `eslint.config.ts` lints
+  `macros.cjs` as CommonJS, without type information (it is outside
+  `tsconfig.json`, which checks JavaScript as ES modules). Three files, 1.2 kB, are
+  added to the published package; `dist/` is unchanged.
+- `case-study/scripts/link-fusion.sh`: links the case-study package's
+  `@typesugar/fusion` into `packages/remeda/node_modules`, where the macros
+  entry resolves it. A remeda release would declare `@typesugar/fusion` as an
+  optional peer dependency instead; the fork links it so remeda's root
+  lockfile stays unchanged.
+- `case-study/stage-2/`: the bench (`pipe-compiled.ts`), the behaviour check
+  (`semantics.ts`, Stage 1's S1-S13 plus S14-S18), `run.sh`, and
+  `typesugar.config.ts`, written by `typesugar approve-macros`, which approves
+  remeda's macros for these files as a consumer would. Stage 1's files
+  (`case-study/stage-1/`) don't approve remeda's macros, so they no longer
+  compile on this branch; Stage 1 reruns from the `stage-1` branch.
+- `case-study/scripts/compile.mjs --plain` strips types without typesugar,
+  so one source runs both compiled and with the runtime `pipe`;
+  `compare-outcomes.mjs` diffs the two runs.
+
+Tests, with `pipe` compiled (`TYPESUGAR_VERBOSE=1` logs each call left as
+written):
+
+| Suite                           | Result                                             | `pipe` calls compiled                                                               |
+| ------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Runtime (`--project runtime`)   | 2,944 pass, 9 expected fail, 1 todo, as at v2.60.0 | 23 of 568                                                                           |
+| Property (`--project prop`)     | 30 pass, as at v2.60.0                             | 1 of 20                                                                             |
+| Types (`--project types`)       | 2,751 pass, no type errors, as at v2.60.0          | 15 of 504 (vitest collects the files through the plugin; tsc checks the source, F5) |
+| Build (`tsdown`, attw, publint) | passes; `dist/` byte-identical to v2.60.0          | none in remeda's source                                                             |
+
+The compiled calls are mostly in `take.test.ts`, `pipe.test.ts` and
+`find.test.ts`, the lazy-evaluation tests that pin `pipe`'s call counts,
+indexes and early exit. Why the other 545 were left as written:
+
+| Reason                                                                                   | Calls |
+| ---------------------------------------------------------------------------------------- | ----: |
+| A step calls a remeda function outside the five kinds (`sortBy`, `chunk`, `add(1)`, ...) |   488 |
+| A callback is a parameter, a mock or a call result, so its runtime `length` is unknown   |    55 |
+| A spread argument                                                                        |     1 |
+| No steps                                                                                 |     1 |
+
+Behaviour (`case-study/results/stage-2/semantics.md`): each check runs the
+same source compiled and with the runtime `pipe`, and compares the result and
+the log of callback calls. All 18 are the same, including a generator and a
+Set typed as arrays (S10, S14, S15), a sparse array (S11), the input growing
+during the first step (S12), and per-step indexes and items-so-far (S3, S4,
+S16). 16 of the 18 calls compiled; S13 (`sumBy`, not a step kind) and S18 (a
+callback with a rest parameter, which could read remeda's sentinel) were left
+as written.
+
+Bench (`case-study/results/stage-2/`, median of 3 runs in one process each;
+load average 2 to 3):
+
+| Chain (n = 10,000 users unless stated) | runtime `pipe` | compiled `pipe` |               speed-up |    loop |
+| -------------------------------------- | -------------: | --------------: | ---------------------: | ------: |
+| filter, map, take(10)                  |         2.51 M |          22.2 M |                   8.8× |  28.2 M |
+| filter, map, take(10), n = 10          |         5.89 M |          45.4 M |                   7.7× |         |
+| map, filter, map, take(100)            |          188 k |          1.91 M |                  10.1× |         |
+| filter, find                           |          753 k |          9.17 M |                  12.2× |  11.9 M |
+| filter, map (whole array)              |         14.8 k |          15.0 k |                   1.0× |  94.6 k |
+| filter, sumBy (whole array)            |         17.0 k |          16.8 k | 1.0× (left as written) | 142.8 k |
+
+A chain that can't stop early is no faster: remeda's `pipe` runs it one whole
+step at a time, and callbacks can observe that order (F19, Stage 1's S9), so
+the compiled code calls remeda's data-last functions in the same order.
+
+Code size: each compiled call adds 94-143 bytes minified, 34-38 bytes after
+gzip (the bench file's 7 compiled calls and the check's 16, against the same
+files compiled `--plain`, minified with esbuild). The data-last functions
+stay imported for the array branches, so compiling doesn't remove anything
+from a bundle.
+
+What it shows:
+
+- Compiling a library's `pipe` with its exact semantics works, and the
+  library's own tests are a usable spec: they caught nothing in the emitted
+  code, but they did catch F22 in the loader.
+- The speed-up is where Stage 1 put it, on chains that stop early; it is
+  smaller than `fused(lazy(...))`'s because the compiled code keeps remeda's
+  per-step indexes and runtime `Array.isArray` checks.
+- Coverage decides the value for real code. F24 lists what would widen it.
+
 ## Findings
 
 _typesugar bugs, gaps and design lessons, each with its status and evidence.
@@ -627,3 +731,39 @@ false }` in `vitest.config.ts`. Fix in typesugar: unplugin-typesugar's
   isn't fused and an unrelated `lazy` returning a `LazyPipeline` of its own
   would be. CLAUDE.md asks for identity through the checker. Fix with
   Stage 2.
+- **F22 (bug, fixed in typesugar PR #122; measured): a package's own files
+  importing it by name hit the approval gate.** remeda's tests import
+  `"remeda"` (a tsconfig `paths` entry onto `./src`, for copy-pasteable
+  reference implementations). Once remeda declared macros, the loader treated
+  that bare import as a dependency, so all 179 runtime test files failed with
+  `UnapprovedMacroPackagesError`. A file importing its own package is the
+  package's own code, as Node's self-reference is; the loader now treats it
+  as project code (`macro-loader.ts`, `ownProjectPackage`). Another package
+  importing the name is still gated (`macro-trust.test.ts`).
+- **F23 (result; measured): compiled `pipe` behaves like remeda's and runs 7.7
+  to 12 times faster where it can stop early.** remeda's runtime (2,944),
+  property (30) and type (2,751) tests pass with `pipe` compiled, and 18
+  behaviour checks match the runtime `pipe` result for result and call for
+  call. On early-exit chains the compiled code ran 7.7-12.2x faster than the
+  runtime `pipe` and at 77-79% of the hand-written loop; whole-array chains
+  run at the same speed, by design (F19). Each compiled call costs 34-38
+  bytes gzipped. Evidence: Stage 2 log, `case-study/results/stage-2/`.
+- **F24 (gap; measured): 23 of 568 `pipe` calls in remeda's tests compile.**
+  488 of the rest use a remeda function outside the five step kinds, which
+  may be lazy at runtime, so the whole call is left as written. Two changes
+  would widen it: let the step table declare remeda's eager exports
+  (`sortBy`, `chunk`, `add`, ... no `lazy` property) as plain steps, called on
+  the current value as `pipe` does; and add more lazy kinds (`drop`,
+  `takeWhile`, `flatMap`, `unique`, ...), each with its own emitter and
+  checks. The 55 calls with callbacks passed in from elsewhere stay as
+  written by design. The remeda test suite is a skewed sample (it tests one
+  function per file); application code would need its own count.
+- **F25 (gap, documented in typesugar PR #122; measured): a macros entry has to suit the library's packaging
+  checks.** typesugar loads a macros entry with `require`, and remeda's build
+  runs attw, which rejected an ESM `./macros` export ("untyped", "CJS
+  resolves to ESM", "no resolution" under node10). What passes: the entry as
+  CommonJS (`macros.cjs`), a `macros.d.cts` stub, and `macros/package.json`
+  for node10. typesugar's "Authoring libraries" guide now gives this shape, with
+  `@typesugar/fusion` as an optional peer dependency (`04d123b9`).
+- **F26 (status; measured): F17, F20 and F21 are fixed in typesugar PR #122**
+  (PEP-068 Wave 1), with the tests named there. Stage 2 depends on all three.

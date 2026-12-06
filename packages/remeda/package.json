@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/remeda/remeda/issues"
   },
-  "author": "Łukasz Sentkiewicz",
+  "author": "\u0141ukasz Sentkiewicz",
   "funding": "https://github.com/sponsors/remeda",
   "license": "MIT",
   "engines": {
@@ -23,10 +23,17 @@
     ".": {
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./macros": {
+      "types": "./macros.d.cts",
+      "default": "./macros.cjs"
     }
   },
   "files": [
-    "dist/*"
+    "dist/*",
+    "macros.cjs",
+    "macros.d.cts",
+    "macros/package.json"
   ],
   "keywords": [
     "algo",
@@ -90,5 +97,8 @@
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.0.5"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "typesugar": {
+    "macros": "./macros"
+  }
 }

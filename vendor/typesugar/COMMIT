@@ -1,21 +1,21 @@
-commit: cb4f75c4734b6c959312098656d0b61bb36b5e57
-branch: remeda-stage-1
+commit: 86c8baeb85555265752f090cd5337a44ed252170
+branch: pep-068-wave-1-package-identity
 remote: https://github.com/typesugar/typesugar
-packed: 2026-12-06T14:04:21Z
+packed: 2026-12-06T14:58:46Z
 node:   v22.23.2
 files:
-  68b12da5bf5ebee7ea0ca5c933f94ad6f15d3353f54b2592bdf433c71b4ad4b4  typesugar-0.2.0-cb4f75c4.tgz
-  145919615dc8a5ceb5cfbe0fe51f61d681ae371444fbeb56ffa90f0e6f7acae6  typesugar-contracts-0.2.0-cb4f75c4.tgz
-  53fee20d0af7c305b1edf51956058004a669604f86cb0378e4634fcc1792a46a  typesugar-core-0.2.0-cb4f75c4.tgz
-  666102d021b66fc2963fd0d4551a534b69105563ac3388965b61d061fe145a78  typesugar-derive-0.1.2-cb4f75c4.tgz
-  83b2f5eedca2a994086c6d190233ac467e71de9a917d58917230d40d51947cb0  typesugar-fp-0.2.0-cb4f75c4.tgz
-  77ea8921cbea31928a5319c7a0550be7581364ba5ab9d3ec444f43924a9ca4ed  typesugar-fusion-0.1.2-cb4f75c4.tgz
-  e000c59e6f45fbed8bd31afc9029583142adcc1d4667005888f3caec38090bf2  typesugar-lsp-common-0.1.2-cb4f75c4.tgz
-  bf73a8125fe8a463a9d54d6c1730caa98263b56a99f936fdb3bc6a8d3de857f7  typesugar-macros-0.2.0-cb4f75c4.tgz
-  ad2d65986f28a5531eb7991046b74893b17e06b25e62eeda1ea65b12ae0af4b1  typesugar-reflect-0.1.2-cb4f75c4.tgz
-  cb6ab7c07f17ecdef1ab7294e67efceb2cf5168652a7d46bbc63a453308433f3  typesugar-std-0.2.0-cb4f75c4.tgz
-  a985d56a27101e53878106c66ddbefb517f0ce2e39e087c8783fe1f4963d4963  typesugar-transformer-0.2.0-cb4f75c4.tgz
-  f5942077c1fd45edfa6ca8cea788e01cdcd80c05f57a130af09e2a2d23b76607  typesugar-transformer-core-0.2.0-cb4f75c4.tgz
-  c946a961713c8c2761e8feecd8c9ecde5f8a4ff7923eda1a8e1b2f7d7ab8dce3  typesugar-type-system-0.1.2-cb4f75c4.tgz
-  436de33ed458142fd79ea1fd7c05ea6b9ee4d9231949e0ffe7fa60e09cf37aec  typesugar-typeclass-0.2.0-cb4f75c4.tgz
-  290092493806aeae4cb09a61c2035b44c2a9e6d53a65bb6f9186c99c7fbfe72e  unplugin-typesugar-0.2.0-cb4f75c4.tgz
+  2bca18a78d8ea72b2ac37cfdd709e67e44d041a3270c5127954fb101feccc560  typesugar-0.2.0-86c8baeb.tgz
+  145919615dc8a5ceb5cfbe0fe51f61d681ae371444fbeb56ffa90f0e6f7acae6  typesugar-contracts-0.2.0-86c8baeb.tgz
+  da8b7eff1a18dbca0be4061aa946dcf8f0ccc714c63d3063b1e860905cd6888e  typesugar-core-0.2.0-86c8baeb.tgz
+  666102d021b66fc2963fd0d4551a534b69105563ac3388965b61d061fe145a78  typesugar-derive-0.1.2-86c8baeb.tgz
+  b91071a5535bd1d135078742a84d38ea1d74312f9e17df92c85287a2553354e1  typesugar-fp-0.2.0-86c8baeb.tgz
+  9087c93bc3504e5ec6e67a77b2341facea95f4232898fd764d0cebd2e8b799df  typesugar-fusion-0.1.2-86c8baeb.tgz
+  e000c59e6f45fbed8bd31afc9029583142adcc1d4667005888f3caec38090bf2  typesugar-lsp-common-0.1.2-86c8baeb.tgz
+  d0a6eb396153b80b1125883bdb8a6ae9113c9d223639d00896a71401e36ac13f  typesugar-macros-0.2.0-86c8baeb.tgz
+  ad2d65986f28a5531eb7991046b74893b17e06b25e62eeda1ea65b12ae0af4b1  typesugar-reflect-0.1.2-86c8baeb.tgz
+  49b9c80083a1eed70243a7fe1639ea6d4248162d05bbc89bcc0ca24a125286e3  typesugar-std-0.2.0-86c8baeb.tgz
+  b307e24343fe6582ddb538e11761eba3103eb2e26ab9eeba30527b3f768259a5  typesugar-transformer-0.2.0-86c8baeb.tgz
+  3c594bbfd1bd5a9ae562c15cada3c5ee537648c53406c4a27cbf06f9baebd72f  typesugar-transformer-core-0.2.0-86c8baeb.tgz
+  c946a961713c8c2761e8feecd8c9ecde5f8a4ff7923eda1a8e1b2f7d7ab8dce3  typesugar-type-system-0.1.2-86c8baeb.tgz
+  436de33ed458142fd79ea1fd7c05ea6b9ee4d9231949e0ffe7fa60e09cf37aec  typesugar-typeclass-0.2.0-86c8baeb.tgz
+  290092493806aeae4cb09a61c2035b44c2a9e6d53a65bb6f9186c99c7fbfe72e  unplugin-typesugar-0.2.0-86c8baeb.tgz

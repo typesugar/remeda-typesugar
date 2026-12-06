@@ -508,6 +508,22 @@ export default defineConfig(
     },
   },
   {
+    // typesugar (case study, Stage 2): the macros entry is CommonJS, because
+    // typesugar loads it with `require`. It is outside tsconfig.json (which
+    // checks JS as ES modules), so it is linted without type information.
+    files: ["macros.cjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { require: "readonly" },
+      parserOptions: { projectService: false },
+    },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+      "unicorn/prefer-module": "off",
+    },
+  },
+  {
     // All Tests
     files: [
       "src/**/*.test.ts",
