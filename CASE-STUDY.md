@@ -133,9 +133,13 @@ is what `vendor/typesugar/` now holds); with it the Stage 0 results above are
 unchanged (`dist` byte-identical to v2.60.0, the same one runtime failure,
 2,751 type tests passing; rerun 2026-11-14). The branch is now rebased on
 `main` at `10bb2b79` with the F3 copy dropped (main has it) and carries the
-fixes for F6-F9 (`810c4d85`, which `vendor/typesugar/` holds; typesugar PR
+fixes for F6-F9 (`810c4d85`, which `vendor/typesugar/` held until Stage 1; typesugar PR
 #106). With it the runtime tests pass as at v2.60.0 (rerun 2026-11-14, with
 the module cache off, F12).
+Stage 1 re-vendored typesugar `main` at `cb4f75c4` (release 0.2.0, which
+includes #103, #104 and #106). With it the Stage 0 results hold (rerun
+2026-12-06): `dist` byte-identical to v2.60.0, the same test results, and no
+file changed by typesugar.
 
 What changed in the fork (no file under `packages/remeda/src` or
 `packages/remeda/test` changed):
@@ -162,14 +166,14 @@ is not needed.
 Numbers (warm runs; `npm run build` median of 3; timings are from the first
 Stage 0 run, before F9, and were not remeasured):
 
-|                                                                                                           | v2.60.0                                    | Stage 0                                              |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------- |
-| `npm run build`                                                                                           | 1.75 s                                     | 3.0 s                                                |
-| `dist/` (364 files)                                                                                       |                                            | byte-identical                                       |
-| Runtime tests (`--project runtime`)                                                                       | 2,944 pass, 9 expected fail, 1 todo; 3.2 s | 2,944 pass, 9 expected fail, 1 todo; 3.3 s (with F9) |
-| Type tests (`--project types`)                                                                            | 2,751 pass, no type errors; 1.1 s          | same; 7.1 s                                          |
-| Property tests (`--project prop`)                                                                         | 30 pass; 0.5 s                             | 30 pass; 1.9 s                                       |
-| Files typesugar changes (386 `.ts` files under `src/`, `src/internal/`, `test/`, excluding `*.test-d.ts`) |                                            | none (F13)                                           |
+|                                                                                                                                              | v2.60.0                                    | Stage 0                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| `npm run build`                                                                                                                              | 1.75 s                                     | 3.0 s                                                |
+| `dist/` (364 files)                                                                                                                          |                                            | byte-identical                                       |
+| Runtime tests (`--project runtime`)                                                                                                          | 2,944 pass, 9 expected fail, 1 todo; 3.2 s | 2,944 pass, 9 expected fail, 1 todo; 3.3 s (with F9) |
+| Type tests (`--project types`)                                                                                                               | 2,751 pass, no type errors; 1.1 s          | same; 7.1 s                                          |
+| Property tests (`--project prop`)                                                                                                            | 30 pass; 0.5 s                             | 30 pass; 1.9 s                                       |
+| Files typesugar changes (435 `.ts` files under `src/` and `test/`: 240 source, 179 runtime tests, 16 property tests; `*.test-d.ts` excluded) |                                            | none (F13)                                           |
 
 - Before the F3 fix, with the plugin in both build steps, the build took 72 s
   (median of 3: 71.6, 73.6, 85.0 s) and the runtime tests 57 s. The F3 fix
@@ -250,6 +254,85 @@ What it shows:
   array, an object) but not its element type, so an extension that needs a
   specific element type after it (`nums.sortBy(f).sum()`) is a compile
   error that says to call it as a function or annotate a variable.
+
+### Stage 1: what fusion does today, no remeda changes
+
+**Result: compiled by typesugar, `fused()` chains run 6.5 to 15 times faster
+than remeda's `pipe` and within 15% of a hand-written loop, but in 9 of 13
+behaviour checks at least one fusion form behaves differently from `pipe`**
+(F15-F19). Without the
+transformer, `lazy()` is about 2.3 times slower than `pipe` (F16).
+
+What was added (no file under `packages/remeda` changed):
+
+- `case-study/stage-1/fusion-chains.ts`: the bench's chains written with
+  `fused(lazy(xs)...)`, with `lazy(xs)...` alone (`LazyPipeline` at
+  runtime), with `fused(xs.filter(...)...)` over Array methods where they can
+  be, and as a hand-written loop.
+- `case-study/stage-1/semantics.ts`: 13 behaviour checks. Most are ported
+  from remeda's lazy-evaluation tests (`pipe.test.ts`, `map.test.ts`,
+  `filter.test.ts`, `take.test.ts`, `find.test.ts`); the rest add what
+  remeda's tests don't cover. Each runs remeda's `pipe` and the fusion
+  versions, and compares the result and the log of callback calls.
+- `case-study/scripts/compile.mjs` compiles a file through typesugar's
+  pipeline and TypeScript into an ES module, pointing `remeda` at the built
+  `dist`, so both run under plain Node; `case-study/stage-1/run.sh` runs
+  both. `case-study/bench/harness.mjs` is the timing loop, now shared with
+  `pipe-chains.mjs`.
+- `vendor/typesugar/pack.sh` now points `case-study/package.json` at the
+  tarballs by package name; its version pattern broke when typesugar's
+  packages moved to 0.2.0.
+
+Bench (`case-study/results/stage-1/`, median of 3 runs in one process each;
+load average 6 to 9 from other sessions, so only the ratios within a run
+matter):
+
+| Chain (n = 10,000 users unless stated) | remeda `pipe` | `fused(lazy(...))` | `lazy(...)` at runtime | `fused(array chain)` |   loop |
+| -------------------------------------- | ------------: | -----------------: | ---------------------: | -------------------: | -----: |
+| filter, map, take(10)                  |        2.18 M |             23.2 M |                 0.91 M |                      | 27.2 M |
+| filter, map, take(10), n = 10          |        5.29 M |             51.8 M |                 2.37 M |                      |        |
+| map, filter, map, take(100)            |         174 k |             2.54 M |                        |                      |        |
+| filter, find                           |         718 k |             11.0 M |                        |               10.6 M | 10.3 M |
+| filter, map (whole array)              |        12.5 k |             81.6 k |                        |                      | 79.2 k |
+| filter, sum (whole array)              |        14.9 k |              124 k |                        |                130 k |  130 k |
+
+With the callbacks written inline, filter-map-take(10) ran at 24.2 M, about
+the same as with named ones. Native `filter().map()` ran at 58.5 k and native
+`filter().map().reduce()` at 42.8 k.
+
+Behaviour (`case-study/results/stage-1/semantics.md`):
+
+| Check                                     | `fused(lazy(...))`                           | `lazy(...)` at runtime       | `fused(array chain)`                     |
+| ----------------------------------------- | -------------------------------------------- | ---------------------------- | ---------------------------------------- |
+| S1 map, filter, take(2): call count       | same                                         | same                         | can't be written                         |
+| S2 two takes: call counts                 | same                                         | same                         | can't be written                         |
+| S3 each step's index and `data`           | can't be written                             | can't be written             | differs (not fused, so native semantics) |
+| S4 filter's `data` (items so far)         | can't be written                             | can't be written             | differs: gets the whole array            |
+| S5 find after map, nothing found          | `null`, not `undefined`                      | `null`                       | same                                     |
+| S6 first, nothing left                    | `null`, not `undefined`                      | `null`                       | can't be written                         |
+| S7 take(2.5)                              | 3 items, not 2                               | 3 items                      | can't be written                         |
+| S8 take(0), take(-1), take(NaN)           | same results; the map before it isn't called | take(NaN) returns every item | can't be written                         |
+| S9 call order, nothing can stop early     | item by item, not one step at a time         | item by item                 | item by item                             |
+| S10 a Set as input                        | same                                         | same                         | can't be written                         |
+| S11 a sparse array                        | holes visited as `undefined`                 | same as fused                | holes visited, unlike native             |
+| S12 the input grows during the first step | can't be written                             | can't be written             | appended items visited, unlike native    |
+| S13 filter, sum                           | same                                         | same                         | same                                     |
+
+What it shows:
+
+- The speed is there: a fused chain is the hand-written loop, and the loop is
+  where the 6.5-15x comes from (F15). Stage 2 can aim at that.
+- `lazy()` is not a drop-in for remeda's `pipe`. LazyPipeline's callbacks get
+  the value only, `find`/`first` return `null`, `take` rounds a fractional
+  count up, and a chain that can't stop early runs item by item where `pipe`
+  runs one whole step at a time (F17, F19). So rewriting remeda call sites to
+  `lazy()` would change what they do; Stage 2 compiles `pipe` itself, with
+  remeda's semantics.
+- `fused()` over Array methods is not always equivalent to the native chain
+  it replaces (F18).
+- Two typesugar problems block Stage 2 as planned: typesugar identifies the
+  package a file belongs to from its path (F20), and `fused()` recognises
+  `lazy()` by name (F21).
 
 ## Findings
 
@@ -482,3 +565,65 @@ false }` in `vitest.config.ts`. Fix in typesugar: unplugin-typesugar's
   `import { clamp as clip }` then `(42).clip(0, 10)` compiles to
   `clip(42, 0, 10)` (checked on typesugar main 10bb2b79, 2026-12-06). F9's
   argument-count check stays. typesugar #106 merges as it is.
+- **F15 (result; measured): fused chains run at hand-written-loop speed.**
+  On the Stage 1 bench, `fused(lazy(xs)...)` and `fused(xs.filter(...)...)`
+  ran 10.6x (filter, map, take(10)), 15x (filter, find), 6.5x (filter, map
+  over the whole array) and 8.3x (filter, sum) faster than remeda's `pipe`,
+  and at 85-107% of the hand-written loop's speed (median of 3 runs; min-max in
+  `case-study/results/stage-1/bench-summary.md`).
+- **F16 (gap; measured): `lazy()` without the transformer is slower than
+  remeda's `pipe`.** `LazyPipeline` at runtime ran filter, map, take(10) at
+  0.91 M ops/s against `pipe`'s 2.18 M (n = 10,000) and 2.37 M against
+  5.29 M (n = 10). The fusion README says `lazy()` gives "runtime fusion"
+  without the transformer but doesn't say it is slower than the libraries it
+  stands in for. Worth saying in the guide, or making the runtime pipeline
+  faster.
+- **F17 (bug; measured): `lazy(xs).take(NaN)` returns every item at runtime and
+  none when fused.** `fused()` emits `if (count > 0)` before its loop, which
+  NaN fails; `LazyPipeline.take` counts down and NaN never reaches zero
+  (`semantics.md` S8). The two forms of the same chain must agree. Both also
+  take 3 items for `take(2.5)` where remeda and `Array.prototype.slice` take
+  2 (S7).
+- **F18 (bug; measured): `fused()` over Array methods can change what the
+  chain does.** The fused loop runs each item through every step before the
+  next item, iterates with `for...of`, and passes the source array to the
+  first step's callback. Native methods run one step over the whole array
+  at a time, skip holes, and stop at the length they started with. So a
+  chain whose callbacks have side effects calls them in a different order
+  (S9), a sparse array's holes reach the callbacks as `undefined` (S11), and
+  items the first callback appends to the array are visited (S12). The
+  fusion guide says a chain that can't be fused without changing its meaning
+  is left as written; these three cases are not. The order (S9) matters
+  most, because logging or counting callbacks are common; the fix is either
+  to fuse only callbacks it can show have no side effects, or to say in the
+  guide that `fused()` asks for item-by-item order.
+- **F19 (spec for Stage 2; measured): what compiling remeda's `pipe` must
+  keep.** From remeda's source and the Stage 1 checks: `pipe` evaluates
+  item by item only when a step in the sequence can stop early (`take`,
+  `find`, `first`, ...); otherwise it runs one data-first call per step, so
+  callbacks run one whole step at a time and Array methods skip holes. In an
+  item-by-item sequence, each step counts its own index, a callback that
+  declares a third parameter gets the items that reached that step so far
+  (not the input), and one that doesn't gets a sentinel that throws when
+  read; the decision is made at runtime from the callback's `length`.
+  `find` and `first` return `undefined` when nothing is found. `take(n)`
+  with `n < 1` or `NaN` returns `[]` but the step before it still runs on
+  the first item, and a fractional count rounds down. Any iterable is
+  accepted as input. A step that isn't one of remeda's lazy functions ends
+  the sequence and is called on the whole value.
+- **F20 (bug; measured): typesugar decides which package a file belongs to
+  from its path.** `resolveModuleSpecifier` in
+  `transformer-core/src/import-resolution.ts` maps any path containing
+  `/packages/<name>/` to `@typesugar/<name>`, so remeda's own
+  `packages/remeda/src/pipe.ts` is taken to be module `@typesugar/remeda`.
+  A macro or step declared for module `remeda` can then never match
+  remeda's own source and tests, and any monorepo with a package named like
+  a typesugar one (`packages/core`, `packages/std`) is mistaken for
+  typesugar. The package should come from the nearest `package.json`'s
+  `name`. Stage 2 needs this fixed.
+- **F21 (bug; measured): `fused()` recognises a `lazy()` root by name.** It
+  checks that the callee is an identifier spelled `lazy` and that the
+  result type's symbol is named `LazyPipeline`, so `import { lazy as l }`
+  isn't fused and an unrelated `lazy` returning a `LazyPipeline` of its own
+  would be. CLAUDE.md asks for identity through the checker. Fix with
+  Stage 2.

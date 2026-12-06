@@ -63,10 +63,9 @@ if grep -Eq '://[^/[:space:]]*@' "$OUT/COMMIT"; then
   exit 1
 fi
 
-# Point the case-study package's dependencies and overrides at the new names.
-sed -E -i.bak "s#(vendor/typesugar/[a-z-]+-[0-9]+\.[0-9]+\.[0-9]+[^-/\"]*)(-[0-9a-f]{8})?\.tgz#\1-$SHORT.tgz#g" \
-  "$ROOT/case-study/package.json"
-rm -f "$ROOT/case-study/package.json.bak"
+# Point the case-study package's dependencies and overrides at the new
+# tarballs, by package name (versions change with typesugar releases).
+node "$OUT/point-package-json.mjs"
 
 echo "packed ${#PACKAGES[@]} packages from $COMMIT into $OUT"
 echo "now run: npm install --prefix case-study"
