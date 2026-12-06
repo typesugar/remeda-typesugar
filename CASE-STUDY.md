@@ -379,7 +379,7 @@ sortBy(...).groupBy is not a function` at runtime; the same happens after
   confirmed: the ExtensionMethodCall suppression rule handled TS2339 only,
   and its TS7006 case only a callback passed directly as an argument, not one
   inside remeda's tuple rule `[(u) => u.score, "desc"]`. Fixed in `ba503b37`.
-- **F9 (design decision and bug, fixed 2026-11-14; measured): F2 is decided: imports
+- **F9 (design decision and bug, fixed 2026-11-14; measured; rule part superseded by F14 on 2026-12-06): F2 is decided: imports
   decide which name wins, so only the `Array.isArray` rewrite is wrong.**
   Dean's rule (2026-11-14): imports decide symbol scope and which one wins,
   with no hidden exceptions. Under it, a function imported under the local
@@ -472,3 +472,13 @@ false }` in `vitest.config.ts`. Fix in typesugar: unplugin-typesugar's
   `typesugar check` clean. F2's table
   (`case-study/experiments/stage-0-native-shadowing.ts`) no longer
   reproduces. Which rule holds is Dean's decision.
+- **F14 (design decision, decided 2026-12-06; measured): a receiver's own
+  method wins over every import, as on typesugar main; F9's rule is
+  superseded.** Dean accepted main's rule (F13). It matches Scala 3, Kotlin,
+  C# and Rust, where a member always beats an extension or trait method of
+  the same name (Kotlin warns that the extension is shadowed). To use the
+  import instead, call it as a function (`filter(data, f)`), or import it
+  under a name the receiver doesn't have and call that as a method:
+  `import { clamp as clip }` then `(42).clip(0, 10)` compiles to
+  `clip(42, 0, 10)` (checked on typesugar main 10bb2b79, 2026-12-06). F9's
+  argument-count check stays. typesugar #106 merges as it is.
