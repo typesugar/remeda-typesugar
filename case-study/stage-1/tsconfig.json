@@ -1,0 +1,9 @@
+{
+  // Stage 1 files: remeda's compiler options, "remeda" resolving to its source
+  // for types (scripts/compile.mjs points the runtime import at dist).
+  "extends": "../../packages/remeda/tsconfig.json",
+  "include": ["*.ts"],
+  "compilerOptions": {
+    "paths": { "remeda": ["../../packages/remeda/src/index.ts"] }
+  }
+}
