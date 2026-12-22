@@ -1,0 +1,227 @@
+files 559, pipe calls 753, remeda exports 23 lazy + 140 eager
+
+## Today, by first reason
+
+eager export	259
+compiles	157
+opaque step	124
+lazy export	108
+unreadable callback	72
+bare reference	22
+await or yield	10
+no steps	1
+
+## Blocked on a step: which sorts of step, per call
+
+eager	229
+opaque	99
+lazy export	66
+eager + lazy export	39
+eager + opaque	32
+lazy export + opaque	17
+bare function	13
+bare export	4
+eager + lazy export + opaque	4
+bare export + eager	2
+bare export + opaque	2
+bare function + eager + opaque	2
+bare export + eager + lazy export	1
+bare export + eager + opaque	1
+bare export + lazy export	1
+bare function + opaque	1
+
+## Blocking remeda functions: calls it appears in, calls where it is the only blocker
+
+sortBy	75	36
+groupBy	67	10
+flatMap (lazy)	66	18
+entries	44	5
+mapValues	41	2
+reduce	25	13
+unique (lazy)	25	13
+values	21	0
+sort	19	11
+forEach (lazy)	16	6
+join	16	2
+uniqueBy (lazy)	16	10
+capitalize	11	0
+mapToObj	11	9
+sumBy	9	5
+flat (lazy)	8	2
+mapKeys	8	1
+partition	8	6
+indexBy	7	3
+pickBy	7	0
+reverse	7	3
+toLowerCase	7	0
+fromEntries	6	1
+when	6	1
+drop (lazy)	5	1
+firstBy	5	4
+groupByProp	5	1
+omit	5	0
+takeWhile (lazy)	5	0
+concat	4	2
+dropWhile (lazy)	4	0
+last	4	2
+length	4	1
+mergeAll (uncalled)	4	2
+split	4	1
+tap	4	1
+toCamelCase	4	1
+values (uncalled)	4	0
+chunk	3	1
+difference (lazy)	3	1
+evolve	3	3
+keys	3	2
+clamp	2	0
+forEachObj	2	0
+keys (uncalled)	2	2
+piped	2	0
+prop	2	1
+countBy	1	0
+dropLast (lazy)	1	0
+entries (uncalled)	1	0
+findIndex	1	1
+intersection (lazy)	1	1
+mergeDeep	1	1
+only	1	0
+range	1	1
+setPath	1	1
+splice	1	0
+sum	1	1
+takeLast	1	1
+toKebabCase	1	0
+zip (lazy)	1	0
+
+## Opaque steps
+
+toArray	20
+ifilter	19
+applyPredicate	13
+propose	10
+imap	9
+resolve	6
+sortParentsFirst	6
+Effect.andThen	4
+Effect.withSpan	4
+R.flatten	4
+R.toPairs	4
+applyElementPredicate	4
+logAndPassThrough	4
+sortNaturalByFqn	4
+toPairs	4
+R.uniq	3
+cleanCrossBoundary	3
+cleanRedundantRelationships	3
+extractTitle	3
+mergeConnections	3
+removeIgnoredAndArchived	3
+removeMarkdownStyle	3
+toSet	3
+wrapper	3
+Number	2
+
+## Feature sets: label, calls compiled, calls with an early-exit run compiled to a loop
+
+today	157	8
+eager	382	8
+bare	174	8
+eager+bare	401	8
+all kinds	220	15
+eager+bare+all kinds	497	17
+eager+bare+delegate	579	11
+eager+bare+delegate+all kinds	579	19
+
+calls with an early-exit run: 23
+in 15 of 142 groups (files or repositories)
+
+## Calls with a lazy run of 2+ steps and no early exit: calls, groups
+
+all	207	59
+every callback readable	137	48
+every callback only reads properties and applies operators	36	18
+  of those, with today's kinds	10	9
+  of those, with 3b's kinds	28	15
+  of those, with 3c's kinds	35	17
+
+## Proposed order: label, calls that can compile, calls with an early-exit run compiled, groups with one
+
+today	157	8	8
+3a eager, uncalled, delegate	579	11	11
+3b per-item kinds	579	16	12
+3c flat, flatMap	579	18	14
+the other kinds	579	19	14
+
+## One kind added: kind, alone over today (compiled, faster), over eager+bare, over eager+bare+delegate
+
+flatMap	+18/+1	+30/+1	+0/+1
+unique	+13/+0	+17/+0	+0/+0
+uniqueBy	+10/+1	+14/+2	+0/+1
+forEach	+6/+0	+7/+0	+0/+0
+flat	+2/+1	+5/+1	+0/+1
+takeWhile	+0/+0	+3/+0	+0/+0
+difference	+1/+0	+1/+0	+0/+0
+drop	+1/+0	+1/+0	+0/+0
+dropWhile	+0/+0	+1/+0	+0/+0
+intersection	+1/+0	+1/+0	+0/+0
+zip	+0/+0	+1/+1	+0/+1
+differenceWith	+0/+0	+0/+0	+0/+0
+dropFirstBy	+0/+0	+0/+0	+0/+0
+dropLast	+0/+0	+0/+0	+0/+0
+intersectionWith	+0/+0	+0/+0	+0/+0
+mapWithFeedback	+0/+0	+0/+0	+0/+0
+uniqueWith	+0/+0	+0/+0	+0/+0
+zipWith	+0/+0	+0/+0	+0/+0
+
+## Greedy order by calls compiled, over eager+bare
+
+flatMap	+30	431
+unique	+23	454
+uniqueBy	+15	469
+forEach	+8	477
+flat	+6	483
+takeWhile	+4	487
+dropWhile	+3	490
+drop	+3	493
+difference	+1	494
+dropLast	+1	495
+intersection	+1	496
+zip	+1	497
+(no single gain)	differenceWith dropFirstBy intersectionWith mapWithFeedback uniqueWith zipWith
+
+## Greedy order by early-exit calls, over eager+bare+delegate
+
+flat	+1	12
+flatMap	+1	13
+uniqueBy	+1	14
+zip	+1	15
+(no single gain)	difference differenceWith drop dropFirstBy dropLast dropWhile forEach intersection intersectionWith mapWithFeedback takeWhile unique uniqueWith zipWith
+
+## Still blocked with everything
+
+compiles	579
+opaque step	163
+await or yield	10
+no steps	1
+
+## Early-exit calls not inlined with everything: why
+
+unreadable callback	3
+opaque step	1
+
+## Lazy steps used in early-exit runs
+
+take	14
+filter	13
+map	11
+first	6
+dropWhile	3
+forEach	3
+takeWhile	2
+drop	1
+find	1
+flat	1
+flatMap	1
+uniqueBy	1
+zip	1

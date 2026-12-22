@@ -438,6 +438,220 @@ What it shows:
   per-step indexes and runtime `Array.isArray` checks.
 - Coverage decides the value for real code. F24 lists what would widen it.
 
+### Stage 3 (plan): widen what `pipe` compiles
+
+**Status: designed and measured, not built.** Every count below is an estimate
+from a static model until typesugar compiles the calls
+([`case-study/results/stage-3/`](case-study/results/stage-3/README.md)).
+The flow, step by step, with today beside the proposal:
+[`case-study/stage-3/plan.html`](case-study/stage-3/plan.html) (open it in a
+browser; click a box).
+
+**Recommendation: aim for calls that get faster, not calls that compile.**
+Declaring remeda's eager functions would take remeda's tests from 23 to 366
+compiled calls out of 568, and none of the extra ones would run faster. Stage 2
+measured a gain only for a run of lazy steps that can stop early (`take`,
+`find`, `first`, `takeWhile`, ...). So build three small steps, 3a to 3c, and
+decide separately on whole-array chains (3d), which are far more common.
+
+#### What blocks the 488 calls
+
+| Steps typesugar doesn't know, per call                        | Calls |
+| ------------------------------------------------------------- | ----: |
+| Only eager remeda functions (`splice`, `nthBy`, `chunk`, ...) |   350 |
+| Only lazy ones outside the five kinds (`flat`, `drop`, ...)   |    62 |
+| A lazy one and a test helper (nearly all `forceFusion()`)     |    58 |
+| Only test helpers or other unknown values                     |    18 |
+
+The eager functions that block most calls are `splice` (21), `nthBy` (16),
+`firstBy` (14), `chunk` (10) and `pullObject` (9); the lazy ones are
+`dropFirstBy` (20), `flat` (17), `dropWhile` (14) and `takeWhile` (9). These
+follow the number of test cases each function has, not its use. The full list
+is in `coverage-tests.txt`.
+
+Whole calls unlocked, out of 568 test calls and 753 application calls:
+
+| Change                                    | Tests: compiled | Tests: faster | Apps: compiled | Apps: faster |
+| ----------------------------------------- | --------------: | ------------: | -------------: | -----------: |
+| Today                                     |              23 |             4 |            157 |            8 |
+| (a) Eager functions declared              |             366 |             4 |            382 |            8 |
+| (b) All 18 other lazy kinds               |              81 |             8 |            220 |           15 |
+| (a) and (b), and functions passed by name |             424 |             8 |            497 |           17 |
+
+"Faster" means the call contains an early-exit run that becomes a loop. Each
+kind on its own, added to (a) and functions passed by name, in calls compiled:
+
+| Kind                                                      |   Tests |    Apps |
+| --------------------------------------------------------- | ------: | ------: |
+| `flat`                                                    |     +12 |      +5 |
+| `dropFirstBy`                                             |     +11 |       0 |
+| `drop`                                                    |      +7 |      +1 |
+| `dropWhile`                                               |      +6 |      +1 |
+| `zip` / `zipWith`                                         | +6 / +5 |  +1 / 0 |
+| `dropLast` / `uniqueWith`                                 | +2 / +2 |   0 / 0 |
+| `flatMap`                                                 |      +1 |     +30 |
+| `uniqueBy`                                                |      +1 |     +14 |
+| `forEach`                                                 |      +1 |      +7 |
+| `takeWhile`                                               |      +1 |      +3 |
+| `unique`                                                  |       0 |     +17 |
+| `difference` / `intersection`                             |   0 / 0 | +1 / +1 |
+| `differenceWith` / `intersectionWith` / `mapWithFeedback` | +1 each |  0 each |
+
+#### How the skewed sample changes the order
+
+remeda's tests cover each function about equally, so they rank kinds by how
+many cases each has: `flat`, `dropFirstBy`, `drop`. The application files rank
+them `flatMap`, `unique`, `uniqueBy`, `forEach`. The order follows the
+applications; the tests are used for correctness only.
+
+The applications also show how rare the gain is. 23 of the 753 calls (3%) have
+an early-exit run; 207 (27%), in 59 repositories, have two or more lazy steps
+in a row that go through the whole array, which 3a to 3c don't speed up.
+
+#### Order
+
+| Step        | What                                                                   | Tests: faster | Apps: faster |
+| ----------- | ---------------------------------------------------------------------- | ------------: | -----------: |
+| 3a          | Eager functions, functions passed by name, runtime `pipe` for the rest |             4 |           11 |
+| 3b          | `drop`, `dropWhile`, `takeWhile`, `forEach`, `unique`, `uniqueBy`      |             5 |           16 |
+| 3c          | `flat`, `flatMap`                                                      |             6 |           18 |
+| (not built) | The other ten kinds                                                    |             8 |           19 |
+
+- **3a first**, because the later steps depend on it: a run's end is known only
+  when the step after it is known to be eager.
+- **3b next**: six kinds that each take one item and pass on at most one, so
+  they fit the loop as it is.
+- **3c after that**: one item can become many, which needs a nested loop.
+- **Not the other ten** (`zip`, `zipWith`, `intersection`, `intersectionWith`,
+  `difference`, `differenceWith`, `uniqueWith`, `dropLast`, `dropFirstBy`,
+  `mapWithFeedback`): together they add one application call. After 3a, a call
+  that uses one can still have its other runs compiled.
+
+#### 3a: `defineLazyPipe` and the emitted code
+
+Two optional fields are added. An existing declaration keeps working.
+
+```js
+defineLazyPipe({
+  module: "remeda",
+  pipe: "pipe",
+  steps: { map: "map", /* ... */ drop: "drop", flatMap: "flatMap" },
+  // New: exports whose data-last form is never lazy, so they end a run.
+  eager: ["sortBy", "groupBy", "chunk" /* ... */],
+  // New: lazy exports with no emitter. A run that has one goes to `pipe`.
+  lazy: ["zip", "difference" /* ... */],
+  semantics: "remeda",
+});
+```
+
+The macro splits the call where remeda's `pipe` does. A run with an early exit
+becomes a loop when every step has an emitter and every callback can be read.
+Everything between those loops is passed to the runtime `pipe`:
+
+```ts
+pipe(users, filter(isAdult), map(name), take(10), sortBy(identity()), join(", "));
+// becomes, in outline
+const s4 = sortBy(identity()), s5 = join(", ");
+const v = /* one loop: filter, map, take */;
+return pipe(v, s4, s5);
+```
+
+- **A call with no loop is left as written.** It would gain nothing and cost
+  34-38 bytes gzipped. Today 19 of the 23 compiled test calls and 149 of the
+  157 compiled application calls are like this.
+- **Every step argument is still evaluated once, in order, before anything
+  runs.** Steps handed to `pipe` are bound to consts, typed from the call.
+- **An eager name is trusted only when the overload that was called returns a
+  function.** `identity(map(f))` returns the lazy step itself, so a step like
+  that leaves the call as written. 110 of the 140 eager exports have a
+  data-last overload that qualifies; most of the others are predicates, passed
+  by name. The counts above don't apply this check, so they are slightly high.
+- **A function passed by name** (`isNullish`, a `const` arrow in the same file)
+  has no `lazy` property, so it ends a run too.
+- **A step that is still unknown** leaves the call as written, as now, because
+  it may be lazy and join its neighbours.
+
+#### 3b and 3c: how each step keeps remeda's semantics
+
+State is created when the run starts, as remeda does, not when the step is
+written. Each step counts the items that reach it, and a callback with a third
+parameter gets the items so far (F19).
+
+| Step        | In the loop                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `drop(n)`   | `if (left >= 1) { left -= 1; skip }`. `NaN` and `n < 1` drop nothing; 1.5 drops one                              |
+| `dropWhile` | Skip while the predicate holds; after the first failure it isn't called again                                    |
+| `takeWhile` | The first failure leaves the loop, without that item. Counts as an early exit                                    |
+| `forEach`   | Call, ignore the result, pass the item on                                                                        |
+| `unique`    | Skip an item already in a `Set`                                                                                  |
+| `uniqueBy`  | The same, on the callback's result                                                                               |
+| `flat(d)`   | An array item becomes a nested loop, over the item (`d` 1 or absent) or `item.flat(d - 1)`; `d < 1` passes it on |
+| `flatMap`   | The same nested loop over the callback's result, when that is an array                                           |
+
+The nested loop changes how `take` finishes. A `take` before `flatMap` lets
+every item that came from its last one through; a `take` after it stops at
+once. So each nesting level has its own `done` flag.
+
+These rules, the split at run boundaries, and `take(Infinity)` as a stand-in
+for `forceFusion()` were checked against remeda's built `pipe` on random
+chains: 43,069 single runs over arrays, generators and Sets, and 56,420 whole
+calls, with the same results and callback logs every time. Three deliberate
+mistakes (a shared `done` flag, a `dropWhile` that restarts, a `take` that
+stops before its last item) each made the check fail. This tests the rules,
+not the emitter, which doesn't exist yet
+(`case-study/experiments/stage-3-semantics.mjs`).
+
+#### Tests that would show it
+
+1. remeda's runtime, property and type suites, unchanged, as in Stage 2.
+2. **A generated copy of the runtime tests with `forceFusion()` replaced by
+   `take(Infinity)`.** `forceFusion()` is a test helper typesugar can't read, so
+   the 59 calls that use it, remeda's own checks of these kinds, would never
+   reach the new code. The copy raises compiled loops in the suite from 6 to 27
+   (estimate). The originals stay as they are.
+3. The random chains above, run through typesugar instead of the model.
+4. The declaration checked against remeda's source: a test that every export is
+   listed exactly once, as a step, lazy or eager, and that calling each
+   lazy one data-last gives a function with a `lazy` property.
+5. In typesugar: one failing test first per rule in the table, plus "left as
+   written" tests for `identity(map(f))`, an unknown step and a call with no
+   loop.
+6. The Stage 2 bench plus a chain for each new kind, on an idle machine.
+
+#### 3d: whole-array chains (needs a decision)
+
+`filter, map` over a whole array is where most application calls are, and the
+Stage 2 bench has a hand-written loop at 6.3 times `pipe`'s speed there (94.6 k
+against 15.0 k ops/s, n = 10,000). Compiled code can't use one loop today,
+because remeda finishes `filter` before it starts `map`, and callbacks can see
+that order (F19).
+
+For a callback that only reads properties and applies operators
+(`(u) => u.age > 18`), the order shows only through a getter, a proxy, an
+object that converts itself to a number or string, or which callback throws
+first. 36 application calls in 18 repositories have a whole-array run made only
+of such callbacks, 28 of them with 3b's kinds. That is twice as many calls as
+all early-exit runs after 3c. It also has to keep Array holes and the input
+length fixed at the start, as Array methods do.
+
+#### Decisions for Dean
+
+- **S3-D1. May the compiled code fuse whole-array runs whose callbacks only
+  read and compute?** It is the bigger gain, but it stops being exactly
+  remeda's behaviour in the cases above. Recommended: yes, as an opt-in field
+  the library sets, off by default, after 3a.
+- **S3-D2. Leave calls with no loop as written?** `defineLazyPipe`'s types
+  don't change, but calls that compile today would stop compiling.
+  Recommended: yes.
+- **S3-D3. A new step kind stops older typesugar versions.** `defineLazyPipe`
+  in the published `@typesugar/fusion` 0.3.0 throws on a kind it doesn't know,
+  so a library that declares `drop` breaks builds on 0.3.0; the two new fields
+  are ignored there. Recommended: the library raises its optional peer range,
+  and later versions treat an unknown kind as `lazy` instead of throwing.
+
+`LazyStepKind` is an exported type, so new kinds also widen it; code that
+switches over every kind would need the new cases.
+
 ## Findings
 
 _typesugar bugs, gaps and design lessons, each with its status and evidence.
@@ -758,6 +972,8 @@ false }` in `vitest.config.ts`. Fix in typesugar: unplugin-typesugar's
   checks. The 55 calls with callbacks passed in from elsewhere stay as
   written by design. The remeda test suite is a skewed sample (it tests one
   function per file); application code would need its own count.
+  **Proposal superseded by F27 (2026-12-23):** application code was counted,
+  and most of the extra calls would not run faster.
 - **F25 (gap, documented in typesugar PR #122; measured): a macros entry has to suit the library's packaging
   checks.** typesugar loads a macros entry with `require`, and remeda's build
   runs attw, which rejected an ESM `./macros` export ("untyped", "CJS
@@ -767,3 +983,21 @@ false }` in `vitest.config.ts`. Fix in typesugar: unplugin-typesugar's
   `@typesugar/fusion` as an optional peer dependency (`04d123b9`).
 - **F26 (status; measured): F17, F20 and F21 are fixed in typesugar PR #122**
   (PEP-068 Wave 1), with the tests named there. Stage 2 depends on all three.
+- **F27 (result; estimate, supersedes F24's proposal on 2026-12-23): more
+  compiled calls would mostly not be faster calls.** Declaring remeda's eager
+  functions takes the tests from 23 to 366 compiled calls and the calls
+  containing a compiled loop stay at 4. In 753 `pipe` calls from public
+  application code, 23 (3%) have a run that can stop early, the only kind
+  Stage 2 made faster; 8 of those compile today and 18 would after Stage 3's 3a
+  to 3c. F24's counts stand. Evidence: Stage 3 plan,
+  `case-study/results/stage-3/`.
+- **F28 (gap; estimate): most application chains go through the whole array.**
+  207 of the 753 calls (27%), in 59 repositories, have two or more lazy steps
+  in a row with no early exit. 36 of them, in 18 repositories, use only
+  callbacks that read properties and apply operators, where running item by
+  item would be visible only through getters, proxies, conversions or which
+  callback throws first. Compiling those is S3-D1.
+- **F29 (gap; measured): 59 of remeda's test calls can't reach a new emitter.**
+  They use the `forceFusion()` test helper, which typesugar can't read.
+  `take(Infinity)` has the same effect (56,420 random chains, no difference),
+  so a generated copy of the tests can use it instead.

@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stage 3 pipe flow</title>
+    <style>
+      :root {
+        --bg: #f7f8f6;
+        --ink: #1d2622;
+        --soft: #5a6761;
+        --line: #c4cdc7;
+        --card: #fff;
+        --new: #0b6e4f;
+        --newbg: #e2f1ea;
+        --code: #edf0ed;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #141917;
+          --ink: #e4eae6;
+          --soft: #9fada6;
+          --line: #3b4742;
+          --card: #1c2320;
+          --new: #6fd0a8;
+          --newbg: #193329;
+          --code: #26302b;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #141917;
+        --ink: #e4eae6;
+        --soft: #9fada6;
+        --line: #3b4742;
+        --card: #1c2320;
+        --new: #6fd0a8;
+        --newbg: #193329;
+        --code: #26302b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px 16px 40px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1180px;
+        margin: auto;
+      }
+      h1 {
+        font-size: 24px;
+        line-height: 1.25;
+        margin: 0 0 6px;
+        text-wrap: balance;
+      }
+      header p {
+        margin: 0 0 20px;
+        color: var(--soft);
+        max-width: 75ch;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+        gap: 24px;
+        align-items: start;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .node {
+        cursor: pointer;
+      }
+      .node rect {
+        fill: var(--card);
+        stroke: var(--line);
+        stroke-width: 1.5;
+      }
+      .node.new rect {
+        stroke: var(--new);
+      }
+      .node text {
+        fill: var(--ink);
+        font-size: 14px;
+        text-anchor: middle;
+        pointer-events: none;
+      }
+      .node .sub {
+        fill: var(--soft);
+        font-size: 12px;
+      }
+      .node[aria-pressed="true"] rect {
+        fill: var(--newbg);
+        stroke-width: 3;
+        stroke: var(--new);
+      }
+      .node:focus {
+        outline: none;
+      }
+      .node:focus-visible rect {
+        stroke-width: 4;
+        stroke: var(--ink);
+      }
+      .edge {
+        stroke: var(--soft);
+        stroke-width: 1.5;
+        fill: none;
+      }
+      .lab {
+        fill: var(--soft);
+        font-size: 12px;
+      }
+      aside {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 18px;
+        position: sticky;
+        top: 16px;
+      }
+      aside h2 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-bottom: 14px;
+      }
+      .pair > div {
+        min-width: 0;
+      }
+      h3 {
+        font-size: 13px;
+        margin: 0 0 4px;
+        color: var(--soft);
+      }
+      .pair .prop h3 {
+        color: var(--new);
+      }
+      aside p {
+        margin: 0;
+      }
+      dl {
+        margin: 0;
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 14px;
+      }
+      dt {
+        color: var(--soft);
+        font-size: 13px;
+      }
+      dd {
+        margin: 0;
+        min-width: 0;
+      }
+      code {
+        background: var(--code);
+        padding: 0 3px;
+        border-radius: 3px;
+        font-size: 0.88em;
+        overflow-wrap: anywhere;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        color: var(--soft);
+        font-size: 13px;
+        margin-top: 8px;
+      }
+      @media (max-width: 820px) {
+        .cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          position: static;
+        }
+      }
+      @media (max-width: 480px) {
+        .pair {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>How Stage 3 would compile a remeda <code>pipe</code> call</h1>
+        <p>
+          Click a box to compare today with the proposal. Green outlines mark
+          what changes. Nothing here is built; the counts are estimates.
+        </p>
+      </header>
+      <div class="cols">
+        <figure>
+          <svg
+            viewBox="0 0 520 740"
+            role="group"
+            aria-label="Flow from remeda's declaration and a pipe call, through reading and splitting, to a loop, a runtime pipe call or the call left as written, then checks"
+          >
+            <defs>
+              <marker
+                id="a"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto"
+              >
+                <path d="M0 0 10 5 0 10z" fill="context-stroke" />
+              </marker>
+            </defs>
+            <g class="edge" marker-end="url(#a)">
+              <path d="M130 74V110H215V138" marker-end="url(#a)" />
+              <path d="M390 74V110H305V138" marker-end="url(#a)" />
+              <path d="M260 198V238" marker-end="url(#a)" />
+              <path d="M260 298V338" marker-end="url(#a)" />
+              <path d="M170 398V446" marker-end="url(#a)" />
+              <path d="M350 398V446" marker-end="url(#a)" />
+              <path d="M130 506V546H215V574" marker-end="url(#a)" />
+              <path d="M390 506V546H305V574" marker-end="url(#a)" />
+              <path d="M260 634V674" marker-end="url(#a)" />
+              <path d="M400 168H504V604H362" marker-end="url(#a)" />
+            </g>
+            <text class="lab" x="116" y="98" text-anchor="end">names</text>
+            <text class="lab" x="404" y="98">steps</text>
+            <text class="lab" x="270" y="222">known steps</text>
+            <text class="lab" x="270" y="322">runs</text>
+            <text class="lab" x="158" y="426" text-anchor="end">yes</text>
+            <text class="lab" x="362" y="426">no</text>
+            <text class="lab" x="408" y="160">unknown step</text>
+            <text class="lab" x="270" y="658">code</text>
+            <g id="nodes"></g>
+          </svg>
+          <figcaption>
+            Only a call that ends up with at least one loop is rewritten.
+          </figcaption>
+        </figure>
+        <aside id="panel" aria-live="polite"></aside>
+      </div>
+    </main>
+    <script>
+      const N = [
+        [
+          "declare",
+          30,
+          14,
+          200,
+          "remeda's declaration",
+          "macros entry",
+          1,
+          "Lists five step kinds: <code>map</code>, <code>filter</code>, <code>take</code>, <code>find</code>, <code>first</code>.",
+          "Adds eight kinds, and two optional lists: <code>eager</code> (never lazy) and <code>lazy</code> (lazy, no emitter).",
+          "remeda's exports",
+          "A table keyed by package and export name",
+          "Older typesugar throws on an unknown kind (S3-D3)",
+          "Every export is listed once, and matches how remeda's source builds it",
+        ],
+        [
+          "call",
+          290,
+          14,
+          200,
+          "A pipe call",
+          "application code",
+          0,
+          "<code>pipe(users, filter(f), map(g), take(10), sortBy(h))</code>",
+          "The same. Application code doesn't change.",
+          "The data and its steps",
+          "The call's syntax tree and types",
+          "None",
+          "753 calls sampled from public code",
+        ],
+        [
+          "read",
+          120,
+          140,
+          280,
+          "Read each step",
+          "by the file's imports",
+          1,
+          "A step that isn't one of the five kinds or a function literal leaves the whole call as written.",
+          "Eager exports and functions passed by name are recognised as the end of a run. An unknown step still leaves the call as written.",
+          "The steps and the declaration",
+          "A kind for every step, or a reason to stop",
+          "An eager name counts only if the overload called returns a function, so <code>identity(map(f))</code> is refused",
+          "After 3a, 490 of 568 test calls have only steps typesugar knows, from 78",
+        ],
+        [
+          "split",
+          120,
+          240,
+          280,
+          "Split into runs",
+          "where remeda's pipe does",
+          1,
+          "The same split, but a run that isn't fused is written out as one call per step, with an <code>Array.isArray</code> check.",
+          "A run ends at an eager step or after <code>find</code> or <code>first</code>. Each run is then decided separately.",
+          "The step kinds",
+          "Runs of lazy steps, with the eager steps between them",
+          "None",
+          "56,420 random chains gave the same result split and whole",
+        ],
+        [
+          "decide",
+          120,
+          340,
+          280,
+          "Can this run be a loop?",
+          "early exit, emitters, callbacks",
+          1,
+          "One unreadable callback anywhere leaves the whole call as written.",
+          "Yes when a step can stop early, every step has an emitter and every callback can be read. Otherwise only this run goes to <code>pipe</code>.",
+          "One run",
+          "Loop or runtime",
+          "Whether whole-array runs of simple callbacks may also be loops (S3-D1)",
+          "23 of 753 application calls have an early exit; 207 have a whole-array run",
+        ],
+        [
+          "loop",
+          30,
+          448,
+          200,
+          "One loop",
+          "3b and 3c add kinds",
+          1,
+          "Handles five kinds, each passing on at most one item.",
+          "3b adds <code>drop</code>, <code>dropWhile</code>, <code>takeWhile</code>, <code>forEach</code>, <code>unique</code>, <code>uniqueBy</code>. 3c adds <code>flat</code> and <code>flatMap</code> as a nested loop, with a <code>done</code> flag for each level.",
+          "The value and the bound callbacks",
+          "The run's result",
+          "Ten more kinds are left out: together they add one application call",
+          "43,069 random runs matched remeda's pipe, callback for callback",
+        ],
+        [
+          "runtime",
+          290,
+          448,
+          200,
+          "remeda's own pipe",
+          "for the rest",
+          1,
+          "Not used: a call is compiled whole or not at all.",
+          "Everything between the loops is one call, <code>pipe(value, ...steps)</code>, with the steps already bound to consts.",
+          "The value and the steps between loops",
+          "The next value",
+          "None",
+          "Argument order and single evaluation are tested",
+        ],
+        [
+          "any",
+          160,
+          576,
+          200,
+          "Any loop at all?",
+          "else leave as written",
+          1,
+          "The call is rewritten even with no loop. 149 of the 157 application calls compiled today have none.",
+          "With no loop, the call stays exactly as written, so it costs no bytes.",
+          "The compiled parts",
+          "Rewritten code, or the original call",
+          "Fewer calls compile than today (S3-D2)",
+          "Application calls with a loop: 8 today, 11 after 3a, 16 after 3b, 18 after 3c",
+        ],
+        [
+          "check",
+          120,
+          676,
+          280,
+          "Checks",
+          "tests and benches",
+          1,
+          "remeda's suites, 18 behaviour checks and the bench.",
+          "Adds random chains, a check of the declaration, and a generated copy of the tests with <code>forceFusion()</code> replaced by <code>take(Infinity)</code>.",
+          "Compiled and runtime builds of the same source",
+          "Pass or fail, and speeds",
+          "None",
+          "In the generated copy, 27 test calls would contain a loop, against 6 in the original",
+        ],
+      ];
+      const g = document.getElementById("nodes"),
+        panel = document.getElementById("panel");
+      const ns = "http://www.w3.org/2000/svg";
+      const add = (p, tag, at, text) => {
+        const e = document.createElementNS(ns, tag);
+        for (const k in at) e.setAttribute(k, at[k]);
+        if (text) e.textContent = text;
+        p.append(e);
+        return e;
+      };
+      function show(n) {
+        for (const e of g.children)
+          e.setAttribute("aria-pressed", String(e.dataset.id === n[0]));
+        panel.innerHTML = `<h2>${n[4]}</h2><div class="pair"><div><h3>Today</h3><p>${n[7]}</p></div><div class="prop"><h3>Proposal</h3><p>${n[8]}</p></div></div>
+  <dl><dt>Inputs</dt><dd>${n[9]}</dd><dt>Outputs</dt><dd>${n[10]}</dd><dt>Decision</dt><dd>${n[11]}</dd><dt>Evidence or check</dt><dd>${n[12]}</dd></dl>`;
+      }
+      for (const n of N) {
+        const [id, x, y, w, title, sub, changed] = n;
+        const e = add(g, "g", {
+          class: "node" + (changed ? " new" : ""),
+          tabindex: 0,
+          role: "button",
+          "aria-label": title,
+        });
+        e.dataset.id = id;
+        add(e, "rect", { x, y, width: w, height: 58, rx: 5 });
+        add(e, "text", { x: x + w / 2, y: y + 25 }, title);
+        add(e, "text", { x: x + w / 2, y: y + 44, class: "sub" }, sub);
+        e.onclick = () => show(n);
+        e.onkeydown = (k) => {
+          if (k.key === "Enter" || k.key === " ") {
+            k.preventDefault();
+            show(n);
+          }
+        };
+      }
+      show(N[4]);
+    </script>
+  </body>
+</html>
